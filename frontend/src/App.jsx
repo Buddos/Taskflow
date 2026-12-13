@@ -4,9 +4,12 @@ import './styles/landing.css';
 import './styles/auth.css';
 import './styles/dashboard.css';
 import './styles/todos.css';
+import './styles/recovery.css';
 import { authService } from './services/authService.js';
 import { listService } from './services/listService.js';
 import { todoService } from './services/todoService.js';
+import AdminUsersPanel from './components/dashboard/AdminUsersPanel.jsx';
+import { ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordRecovery.jsx';
 import About from './pages/About.jsx';
 import Contact from './pages/Contact.jsx';
 
@@ -19,6 +22,7 @@ function App() {
   const [listDetails, setListDetails] = useState({});
   const [activeList, setActiveList] = useState(null);
   const [notice, setNotice] = useState('');
+  const [noticeType, setNoticeType] = useState('error');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState('All');
@@ -27,6 +31,7 @@ function App() {
     window.history[replace ? 'replaceState' : 'pushState']({}, '', to);
     setPage(to);
     setNotice('');
+    setNoticeType('error');
   }, []);
 
   const refreshLists = useCallback(async () => {
@@ -44,6 +49,21 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (!loading && page === '/dashboard/admin' && user && !user.is_admin) {
+      navigate('/dashboard', true);
+    }
+  }, [loading, navigate, page, user]);
+
+  useEffect(() => {
+    if (!loading && page === '/auth/callback') {
+      navigate(
+        user ? (user.is_admin ? '/dashboard/admin' : '/dashboard') : '/login',
+        true,
+      );
+    }
+  }, [loading, navigate, page, user]);
+
+  useEffect(() => {
     let active = true;
     async function restore() {
       const protectedPath = window.location.pathname.startsWith('/dashboard');
@@ -58,7 +78,13 @@ function App() {
           if (active) setActiveList(detail);
         }
       } catch (error) {
-        if (active && protectedPath) navigate('/login', true);
+        if (active && protectedPath) {
+          navigate('/login', true);
+        } else if (active && window.location.pathname === '/auth/callback') {
+          navigate('/login', true);
+          setNoticeType('error');
+          setNotice(error.message);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -80,19 +106,31 @@ function App() {
     const data = new FormData(event.currentTarget);
     const email = String(data.get('email') || '').trim().toLowerCase();
     const password = String(data.get('password') || '');
+    const confirmPassword = String(data.get('confirm') || '');
     try {
+      if (creating && password.length < 8) {
+        throw new Error('Password must be at least 8 characters.');
+      }
+      if (creating && password !== confirmPassword) {
+        throw new Error('Passwords do not match.');
+      }
       const result = creating
         ? await authService.register({
           name: String(data.get('name') || '').trim(),
           email,
           password,
-          confirm_password: String(data.get('confirm') || ''),
         })
         : await authService.login({ email, password });
+      if (result.requiresEmailConfirmation) {
+        setNoticeType('success');
+        setNotice('Check your email to confirm your account, then sign in to TaskFlow.');
+        return;
+      }
       setUser(result.user);
       await refreshLists();
-      navigate('/dashboard');
+      navigate(result.user.is_admin ? '/dashboard/admin' : '/dashboard');
     } catch (error) {
+      setNoticeType('error');
       setNotice(error.message);
     } finally {
       setBusy(false);
@@ -107,6 +145,7 @@ function App() {
       setListDetails({});
       navigate('/');
     } catch (error) {
+      setNoticeType('error');
       setNotice(error.message);
     }
   };
@@ -228,7 +267,11 @@ function App() {
   if (loading) return <main className="loading-screen" aria-live="polite">Loading your workspace…</main>;
 
   if (page === '/login' || page === '/register') {
-    return <AuthPage creating={page === '/register'} busy={busy} notice={notice} navigate={navigate} authenticate={authenticate} />;
+    return <AuthPage creating={page === '/register'} busy={busy} notice={notice} noticeType={noticeType} navigate={navigate} authenticate={authenticate} />;
+  }
+  if (page === '/forgot-password') return <ForgotPasswordPage navigate={navigate} />;
+  if (page === '/reset-password') {
+    return <ResetPasswordPage navigate={navigate} onAuthenticated={setUser} />;
   }
 
   if (page === '/about') return <About navigate={navigate} />;
@@ -293,7 +336,7 @@ function App() {
   );
 }
 
-function AuthPage({ creating, busy, notice, navigate, authenticate }) {
+function AuthPage({ creating, busy, notice, noticeType, navigate, authenticate }) {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [password, setPassword] = useState('');
@@ -316,7 +359,7 @@ function AuthPage({ creating, busy, notice, navigate, authenticate }) {
         <div className="auth-card">
           <h1><i className={creating ? 'fas fa-user-plus' : 'fas fa-arrow-right-to-bracket'} /> {creating ? 'Create account' : 'Welcome back'}</h1>
           <p className="sub">{creating ? 'Start organising your day in under a minute.' : 'Sign in to pick up where you left off.'}</p>
-          {notice && <div className="msg show error" role="alert"><i className="fas fa-exclamation-circle" /> {notice}</div>}
+          {notice && <div className={`msg show ${noticeType}`} role={noticeType === 'success' ? 'status' : 'alert'}><i className={noticeType === 'success' ? 'fas fa-circle-check' : 'fas fa-exclamation-circle'} /> {notice}</div>}
           <form onSubmit={(event) => authenticate(event, creating)} noValidate>
             {creating && <div className="form-group"><label htmlFor="name">Full name</label><div className="input-wrap"><i className="fas fa-user field-icon" /><input id="name" name="name" type="text" placeholder="Alex Morgan" autoComplete="name" required /></div></div>}
             <div className="form-group"><label htmlFor="email">Email</label><div className="input-wrap"><i className="fas fa-envelope field-icon" /><input id="email" name="email" type="email" placeholder="you@example.com" autoComplete="email" required /></div></div>
@@ -324,7 +367,7 @@ function AuthPage({ creating, busy, notice, navigate, authenticate }) {
               {creating && <><div className="strength">{[1, 2, 3, 4].map((level) => <span key={level} className={level <= score ? (score < 2 ? 'weak' : score === 2 ? 'fair' : score === 3 ? 'good' : 'strong') : ''} />)}</div><div className="strength-label">Use 8+ characters with a mix of letters and numbers.</div></>}
             </div>
             {creating && <div className="form-group"><label htmlFor="confirm">Confirm password</label><div className="input-wrap"><i className="fas fa-lock field-icon" /><input id="confirm" name="confirm" type={confirmVisible ? 'text' : 'password'} placeholder="Repeat your password" autoComplete="new-password" required /><button type="button" className="toggle-pass" onClick={() => setConfirmVisible((value) => !value)} aria-label="Show confirm password"><i className={confirmVisible ? 'fas fa-eye-slash' : 'fas fa-eye'} /></button></div></div>}
-            {!creating && <div className="form-options"><label className="remember"><input type="checkbox" /> <span>Remember me</span></label><a href="#forgot">Forgot password?</a></div>}
+            {!creating && <div className="form-options"><label className="remember"><input type="checkbox" /> <span>Remember me</span></label><a href="/forgot-password" onClick={(event) => { event.preventDefault(); navigate('/forgot-password'); }}>Forgot password?</a></div>}
             <button type="submit" className="btn-primary" disabled={busy}><i className={creating ? 'fas fa-user-plus' : 'fas fa-arrow-right-to-bracket'} /> {busy ? (creating ? 'Creating account…' : 'Signing in…') : (creating ? 'Create account' : 'Sign in')}</button>
           </form>
           <p className="switch-link">{creating ? 'Already have an account?' : "Don't have an account?"} <a href={creating ? '/login' : '/register'} onClick={(event) => { event.preventDefault(); navigate(creating ? '/login' : '/register'); }}>{creating ? 'Sign in' : 'Create one'}</a></p>
@@ -380,7 +423,7 @@ function Dashboard({
     accessibility: false,
   });
   const routeSection = currentPath.replace(/^\/dashboard\/?/, '').split('/')[0] || 'my-lists';
-  const knownSections = ['my-lists', 'today', 'upcoming', 'completed', 'profile', 'settings'];
+  const knownSections = ['my-lists', 'today', 'upcoming', 'completed', 'profile', 'settings', 'admin'];
   const activeSection = activeList
     ? 'my-lists'
     : knownSections.includes(routeSection) ? routeSection : 'my-lists';
@@ -394,6 +437,7 @@ function Dashboard({
     completed: { title: 'Completed', sub: 'Everything you’ve ticked off — nice work!' },
     profile: { title: 'Profile', sub: 'Your account details.' },
     settings: { title: 'Settings', sub: 'Customise your TaskFlow experience.' },
+    admin: { title: 'Admin dashboard', sub: 'Manage people and access across TaskFlow.' },
   };
   const meta = pageMeta[activeSection] || pageMeta['my-lists'];
   const todayDate = [
@@ -540,6 +584,7 @@ function Dashboard({
   const accountLinks = [
     { id: 'profile', label: 'Profile', icon: 'fas fa-user' },
     { id: 'settings', label: 'Settings', icon: 'fas fa-gear' },
+    ...(user.is_admin ? [{ id: 'admin', label: 'Admin dashboard', icon: 'fas fa-user-shield' }] : []),
   ];
 
   return (
@@ -665,6 +710,10 @@ function Dashboard({
             </div>
           </header>
           {notice && <p className="dashboard-notice" role="status">{notice}</p>}
+
+          {activeSection === 'admin' && user.is_admin && (
+            <AdminUsersPanel currentUser={user} />
+          )}
 
           {activeSection === 'my-lists' && (
             <section className="page active" id="page-my-lists">

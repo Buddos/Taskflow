@@ -13,13 +13,13 @@ export default function Login({ onSuccess, navigate }) {
     setError('');
     const form = new FormData(event.currentTarget);
     try {
-      await signIn({
+      const user = await signIn({
         email: String(form.get('email') || '').trim().toLowerCase(),
         password: String(form.get('password') || ''),
       });
       if (onSuccess) onSuccess();
-      else if (navigate) navigate('/dashboard');
-      else window.location.assign('/dashboard');
+      else if (navigate) navigate(user.is_admin ? '/dashboard/admin' : '/dashboard');
+      else window.location.assign(user.is_admin ? '/dashboard/admin' : '/dashboard');
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -38,6 +38,7 @@ export default function Login({ onSuccess, navigate }) {
           <form onSubmit={submit}>
             <Input label="Email" id="login-email" name="email" type="email" autoComplete="email" required icon="fas fa-envelope" />
             <Input label="Password" id="login-password" name="password" type="password" autoComplete="current-password" required icon="fas fa-lock" />
+            <p className="switch-link"><a href="/forgot-password" onClick={(event) => { if (navigate) { event.preventDefault(); navigate('/forgot-password'); } }}>Forgot password?</a></p>
             <Button type="submit" loading={busy}>Sign in</Button>
           </form>
           <p className="switch-link">Don’t have an account? <a href="/register">Create one</a></p>

@@ -1,6 +1,6 @@
 # Taskflow
 
-Taskflow is a responsive to-do list web app. Its React/Vite frontend uses a Django REST API for accounts, sessions, lists, and tasks. Lists and tasks are stored in the server-side database and are private to the account that created them.
+Taskflow is a responsive to-do list web app. Supabase Auth handles sign-in and password recovery; a Django REST API bridges verified Supabase identities to app accounts and manages sessions, lists, and tasks. Lists and tasks are private to the account that created them.
 
 ## Features
 
@@ -8,7 +8,9 @@ Taskflow is a responsive to-do list web app. Its React/Vite frontend uses a Djan
 - Create, rename, and delete lists.
 - Add, edit, complete/reopen, filter, and delete tasks.
 - Live list/task counts, with completed tasks shown differently.
-- Per-user ownership checks, CSRF protection, and Django password hashing.
+- Per-user ownership checks, CSRF protection, and verified Supabase identities.
+- Staff-only admin dashboard for searching accounts and permanently deleting users.
+- Supabase Auth sign-in, email confirmation, and password recovery.
 - About and Contact pages; Contact opens an email draft to `taskflow@gmail.com`.
 
 ## Technology
@@ -17,10 +19,10 @@ Taskflow is a responsive to-do list web app. Its React/Vite frontend uses a Djan
 - Backend: Python, Django, Django REST Framework.
 - Databases: local SQLite or PostgreSQL/Supabase via `DATABASE_URL`.
 
-When `DATABASE_URL` is configured for Supabase, Django stores registered user
-records in that PostgreSQL database. Passwords are stored as Django password
-hashes, never as plaintext. Sign-in verifies the submitted password against
-the stored hash.
+When `DATABASE_URL` is configured for Supabase, Django stores app data in that
+PostgreSQL database. Supabase Auth owns passwords; Django links verified Auth
+identities to local TaskFlow accounts and does not store a usable password for
+those accounts.
 
 ## Run locally on Windows
 
@@ -73,7 +75,17 @@ This repository includes background tasks for both servers. In VS Code, use **Te
 
 ## Sign in and try the app
 
-On the landing page choose **Create account**, submit your name, email, and password, and the app will sign you in and open your dashboard. Or choose **Sign in** if you already registered. From the dashboard, create a list, open it, then add and complete tasks. The selected Django database stores the account and app data: SQLite at `backend/db.sqlite3` or the configured Supabase project.
+On the landing page choose **Create account**, submit your name, email, and password, and follow the confirmation email if Supabase requires it. Sign in with **Sign in**. From the dashboard, create a list, open it, then add and complete tasks. App data is stored in SQLite at `backend/db.sqlite3` or the configured PostgreSQL database.
+
+## Supabase Auth setup
+
+Locally, the Vite config can use `SUPABASE_URL` and `SUPABASE_ANON_KEY` from `backend/.env`. For a separate frontend environment, copy `frontend/.env.example` to `frontend/.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the Supabase project's API settings. In `backend/.env`, set `SUPABASE_AUTH_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`; the service-role key is secret and must never be added to frontend variables or committed. Set `SUPABASE_AUTH_REDIRECT_URL` to the frontend reset page. Configure Supabase Auth's allowed redirect URLs for `/auth/callback` and `/reset-password`, and configure SMTP for production email delivery.
+
+Existing Django accounts are invited into Supabase Auth the first time they request a password reset. After accepting the email and setting a password, the verified Supabase identity is linked to their existing TaskFlow data. New sign-ups use Supabase Auth from the start.
+
+## Admin dashboard
+
+Create a Django staff account from `backend` with `python manage.py createsuperuser`, using the same database selected for the app. Sign in once with those credentials; Taskflow verifies the Django staff password and provisions its Supabase identity. Subsequent sign-ins use Supabase Auth. If the identity already exists, use **Forgot password?** to recover it. Staff sign-ins open **Admin dashboard** automatically, where admins can search users and delete accounts. The admin API deletes linked Supabase Auth identities and prevents deleting the current admin account.
 
 ## Environment configuration
 
@@ -88,15 +100,17 @@ in `backend/.env`:
   otherwise use `backend/db.sqlite3`.
 
 Set `DJANGO_DATABASE` in the ignored `backend/.env` file and restart Django
-after switching. `frontend/.env` is not needed: the frontend continues to call
-the local Django API through `/api`, and Django selects the database. SQLite
+after switching. The local Vite config reads only the public Supabase URL and
+anon key from the backend environment; a deployed frontend must set its
+`VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` variables separately. SQLite
 and Supabase are alternative database targets for a backend run; SQLite does
-not automatically copy or synchronize Supabase accounts. Never commit `.env`
-files or database credentials.
+not automatically copy or synchronize app data. Never commit `.env` files or
+database credentials.
 
 ## API routes
 
-- `GET /api/auth/csrf/`, `POST /api/auth/register/`, `POST /api/auth/login/`, `POST /api/auth/logout/`, `GET /api/auth/me/`
+- `GET /api/auth/csrf/`, `POST /api/auth/supabase/session/`, `POST /api/auth/supabase/bootstrap-staff/`, `POST /api/auth/password-reset/`, `POST /api/auth/logout/`, `GET /api/auth/me/`
+- Staff-only: `GET /api/auth/users/`, `DELETE /api/auth/users/{id}/`
 - `GET|POST /api/lists/`, `GET|PATCH|DELETE /api/lists/{id}/`
 - `GET|POST /api/lists/{id}/items/`, `PATCH|DELETE /api/items/{id}/`
 
@@ -110,7 +124,7 @@ From `backend`, run:
 python manage.py test
 ```
 
-The API tests cover auth and session behavior, CSRF protection, ownership isolation, task updates, and task counts.
+The API tests cover auth and session behavior, CSRF protection, admin user access and deletion, ownership isolation, task updates, and task counts.
 
 ## Deploy frontend and backend together on Vercel
 

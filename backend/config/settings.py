@@ -16,6 +16,16 @@ if not SECRET_KEY:
         raise ImproperlyConfigured("Set DJANGO_SECRET_KEY for production.")
     SECRET_KEY = "local-development-only-change-me"
 
+SUPABASE_AUTH_URL = (
+    os.environ.get("SUPABASE_AUTH_URL") or os.environ.get("SUPABASE_URL", "")
+).rstrip("/")
+SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "")
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+SUPABASE_AUTH_REDIRECT_URL = os.environ.get(
+    "SUPABASE_AUTH_REDIRECT_URL",
+    "http://localhost:5173/reset-password",
+)
+
 default_allowed_hosts = "localhost,127.0.0.1" if DEBUG else ".vercel.app"
 ALLOWED_HOSTS = [
     host.strip()
@@ -128,6 +138,9 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    "DEFAULT_THROTTLE_RATES": {
+        "staff_bootstrap": "5/hour",
+    },
 }
 
 CORS_ALLOWED_ORIGINS = [

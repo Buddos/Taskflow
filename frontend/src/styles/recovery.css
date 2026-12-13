@@ -1,0 +1,13 @@
+.recovery-card{text-align:left}
+.recovery-card>.recovery-icon{display:grid;place-items:center;width:48px;height:48px;margin-bottom:1rem;border-radius:15px;background:#edf2ff;color:#315dbe;font-size:1.15rem}
+.recovery-card h1{margin-bottom:.45rem}
+.recovery-card .sub{line-height:1.55}
+.recovery-card .btn-primary{margin-top:.25rem}
+.recovery-hint{padding:1rem 0;color:#5a6b82;font-size:.9rem}
+.recovery-sent{display:grid;justify-items:center;gap:.45rem;padding:1.2rem 1rem;border:1px solid #cfeedd;border-radius:14px;background:#f0fbf5;text-align:center}
+.recovery-sent>i{margin-bottom:.25rem;color:#16865b;font-size:1.6rem}
+.recovery-sent strong{color:#1c523d;font-size:.95rem}
+.recovery-sent span{color:#62796e;font-size:.83rem;line-height:1.5}
+.recovery-resend{margin-top:.35rem;border:0;background:transparent;color:#2563eb;font-size:.82rem;font-weight:650;cursor:pointer}
+.recovery-resend:hover{text-decoration:underline}
+.auth-card .switch-link a{text-decoration:none}
