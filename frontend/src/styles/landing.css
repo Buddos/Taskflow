@@ -1,0 +1,42 @@
+.landing-shell,.auth-shell{position:relative;isolation:isolate;min-height:100vh;display:flex;flex-direction:column;background:transparent;overflow-x:hidden}
+.landing-shell .bg-image,.auth-shell .bg-image,.dashboard-shell .bg-image{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:-2;filter:none}
+.landing-shell .overlay,.auth-shell .overlay{position:fixed;inset:0;background:linear-gradient(180deg,rgba(8,18,30,.12),rgba(8,18,30,.03) 46%,transparent 75%);z-index:-1;pointer-events:none}
+.landing-shell .topbar{width:100%;display:flex;align-items:center;justify-content:space-between;padding:1rem 2rem;background:rgba(8,18,30,.35);backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,.1);z-index:10;position:relative}
+.landing-shell .topbar .logo,.auth-shell .topbar .logo{display:flex;align-items:center;gap:.5rem;font-size:1.25rem;font-weight:700;text-decoration:none;letter-spacing:-.02em}
+.landing-shell .topbar .logo{color:#fff}.landing-shell .topbar .logo i,.auth-shell .topbar .logo i{font-size:1.3rem}
+.landing-shell .topbar .logo i{color:#a9d6ff}
+.landing-shell .topbar nav{display:flex;gap:1.8rem;align-items:center}.landing-shell .topbar nav a{color:rgba(255,255,255,.8);text-decoration:none;font-size:.95rem;font-weight:500;transition:color .2s}.landing-shell .topbar nav a:hover{color:#fff}
+.landing-shell main{flex:1;display:flex;flex-direction:column;align-items:center;text-align:center;padding:5vh 1.5rem 2rem;z-index:1;width:100%}
+.landing-shell .hero{max-width:720px;display:flex;flex-direction:column;align-items:center}.landing-shell .hero h1{font-size:clamp(2rem,5vw,3rem);font-weight:700;letter-spacing:-.03em;color:#fff;text-shadow:0 2px 20px rgba(0,0,0,.55);line-height:1.15;margin-bottom:1rem;animation:fadeUp .6s ease both}
+.landing-shell .hero p{font-size:clamp(1rem,1.8vw,1.15rem);color:rgba(255,255,255,.9);text-shadow:0 1px 12px rgba(0,0,0,.55);margin-bottom:2.2rem;line-height:1.65;animation:fadeUp .6s ease .1s both}
+.landing-shell .cta-group{display:flex;gap:1rem;flex-wrap:wrap;justify-content:center;animation:fadeUp .6s ease .2s both}.landing-shell .btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:.85rem 2rem;border-radius:60px;font-weight:600;font-size:1rem;border:none;cursor:pointer;text-decoration:none;transition:.2s;backdrop-filter:blur(6px)}
+.landing-shell .btn-primary{background:linear-gradient(135deg,#3a8cff,#2563eb);color:#fff;box-shadow:0 10px 30px -8px rgba(30,58,138,.7);border:1px solid rgba(255,255,255,.2)}.landing-shell .btn-primary:hover{background:linear-gradient(135deg,#4f9aff,#3b7bff);transform:translateY(-2px)}
+.landing-shell .btn-secondary{background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.3);backdrop-filter:blur(10px)}.landing-shell .btn-secondary:hover{background:rgba(255,255,255,.22);transform:translateY(-2px)}
+.landing-shell footer{width:100%;padding:1.2rem 2rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.8rem;font-size:.85rem;color:rgba(255,255,255,.7);background:rgba(8,18,30,.45);backdrop-filter:blur(12px);border-top:1px solid rgba(255,255,255,.12);z-index:2}.landing-shell footer a{color:rgba(255,255,255,.75);text-decoration:none}.landing-shell footer a:hover{color:#fff}.landing-shell .footer-links{display:flex;gap:1.4rem}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:640px){.landing-shell .topbar nav{gap:1rem}.landing-shell main{padding-top:4vh}}@media(max-width:520px){.landing-shell .cta-group{flex-direction:column;width:100%}.landing-shell .btn{width:100%;padding:.9rem 1.5rem}.landing-shell .hero p{margin-bottom:1.8rem}.landing-shell footer{flex-direction:column;text-align:center;padding:1rem 1.2rem}.landing-shell .topbar nav a{font-size:.85rem}.landing-shell .topbar .logo{font-size:1.1rem}}
+@media(max-width:480px){.landing-shell .topbar{padding:.8rem 1rem}.landing-shell .topbar nav{gap:.65rem}.landing-shell .topbar nav a:not(:first-child){display:none}.landing-shell main{padding:8vh 1rem 1.5rem}.landing-shell .hero{width:100%}.landing-shell .hero h1{font-size:clamp(1.9rem,8vw,2.5rem)}.landing-shell .hero p{font-size:.98rem}.landing-shell footer{font-size:.78rem}.landing-shell .footer-links{gap:1rem}}
+.landing-shell .public-page-main{width:min(100%,1040px);margin:0 auto;align-items:stretch;text-align:left;padding:clamp(2rem,7vh,5rem) 1.5rem}
+.public-card{width:100%;padding:clamp(1.4rem,4vw,3rem);border:1px solid rgba(255,255,255,.25);border-radius:1.5rem;background:rgba(8,18,30,.68);backdrop-filter:blur(14px);color:#fff;box-shadow:0 24px 60px rgba(0,0,0,.2)}
+.public-card h1{max-width:760px;margin:0 0 1rem;color:#fff;font-size:clamp(2rem,5vw,3.3rem);line-height:1.12;letter-spacing:-.03em}
+.public-card h2{color:#fff;font-size:1.05rem}
+.public-card p{color:rgba(255,255,255,.82);line-height:1.7}
+.public-card .public-eyebrow{margin-bottom:.75rem;color:#a9d6ff;font-size:.78rem;font-weight:700;letter-spacing:.13em;text-transform:uppercase}
+.public-card .public-lead{max-width:720px;margin-bottom:1.6rem;font-size:1.08rem}
+.public-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin:2rem 0}
+.public-values section{padding:1.2rem;border:1px solid rgba(255,255,255,.18);border-radius:1rem;background:rgba(255,255,255,.08)}
+.public-values section>i{margin-bottom:.8rem;color:#a9d6ff;font-size:1.3rem}
+.public-values section h2{margin-bottom:.45rem}
+.contact-email{display:inline-flex;align-items:center;gap:.6rem;margin:0 0 1.4rem;color:#c5e2ff;font-weight:600;text-decoration:none}
+.contact-email:hover{text-decoration:underline}
+.contact-form{max-width:760px}
+.contact-form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.contact-form .form-group{margin-bottom:1rem}
+.contact-form label{display:block;margin-bottom:.45rem;color:#fff;font-size:.88rem;font-weight:600}
+.contact-form input,.contact-form textarea{width:100%;padding:.8rem .9rem;border:1px solid rgba(255,255,255,.32);border-radius:.7rem;background:rgba(255,255,255,.1);color:#fff;font:inherit}
+.contact-form input:focus,.contact-form textarea:focus{outline:2px solid #a9d6ff;border-color:#a9d6ff}
+.contact-form textarea{resize:vertical}
+.contact-form input::placeholder,.contact-form textarea::placeholder{color:rgba(255,255,255,.65)}
+.contact-note{margin-top:.8rem;font-size:.8rem}
+@media(max-width:640px){.landing-shell .public-page-main{padding:2rem 1rem}.public-card{border-radius:1rem}.public-values,.contact-form-row{grid-template-columns:1fr}}
+@media(max-width:480px){.public-shell .topbar nav{gap:.55rem}.public-shell .topbar nav a{font-size:.78rem}.public-shell .topbar nav a:not(:first-child){display:inline}}
