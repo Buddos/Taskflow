@@ -135,12 +135,20 @@ def _link_supabase_user(supabase_user):
                         "Use Forgot password to link this existing TaskFlow account."
                     )
             else:
-                user = User.objects.create_user(
-                    username=_new_local_username(email, display_name),
-                    email=email,
-                    first_name=display_name,
-                    password=None,
-                )
+                try:
+                    with transaction.atomic():
+                        user = User.objects.create_user(
+                            username=_new_local_username(email, display_name),
+                            email=email,
+                            first_name=display_name,
+                            password=None,
+                        )
+                except IntegrityError as error:
+                    if User.objects.filter(email__iexact=email).exists():
+                        raise SupabaseAccountConflict(
+                            "An account already exists with this email."
+                        ) from error
+                    raise
             try:
                 with transaction.atomic():
                     SupabaseIdentity.objects.create(

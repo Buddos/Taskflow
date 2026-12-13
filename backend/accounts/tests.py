@@ -2,6 +2,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from django.test import override_settings
 from rest_framework.test import APIClient, APITestCase
 
@@ -16,6 +17,21 @@ User = get_user_model()
 
 
 class SupabaseAuthenticationTests(APITestCase):
+    def test_user_email_is_unique_case_insensitively(self):
+        User.objects.create_user(
+            username="first",
+            email="duplicate@example.com",
+            password="StrongPass!827",
+        )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                User.objects.create_user(
+                    username="second",
+                    email="DUPLICATE@example.com",
+                    password="StrongPass!827",
+                )
+
     def test_legacy_password_endpoints_are_disabled(self):
         registration = self.client.post(
             "/api/auth/register/",

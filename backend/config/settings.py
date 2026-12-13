@@ -21,10 +21,20 @@ SUPABASE_AUTH_URL = (
 ).rstrip("/")
 SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "")
 SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-SUPABASE_AUTH_REDIRECT_URL = os.environ.get(
-    "SUPABASE_AUTH_REDIRECT_URL",
-    "http://localhost:5173/reset-password",
+local_auth_redirect_url = "http://localhost:5173/reset-password"
+deployed_auth_redirect_url = (
+    "https://taskflow-chi-sooty.vercel.app/reset-password"
 )
+configured_auth_redirect_url = os.environ.get("SUPABASE_AUTH_REDIRECT_URL", "").strip()
+if on_vercel and (
+    not configured_auth_redirect_url
+    or urlparse(configured_auth_redirect_url).hostname
+    in {"localhost", "127.0.0.1", "::1"}
+):
+    configured_auth_redirect_url = deployed_auth_redirect_url
+SUPABASE_AUTH_REDIRECT_URL = (
+    configured_auth_redirect_url or local_auth_redirect_url
+).rstrip("/")
 
 default_allowed_hosts = "localhost,127.0.0.1" if DEBUG else ".vercel.app"
 ALLOWED_HOSTS = [

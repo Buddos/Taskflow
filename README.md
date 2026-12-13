@@ -79,9 +79,9 @@ On the landing page choose **Create account**, submit your name, email, and pass
 
 ## Supabase Auth setup
 
-Locally, the Vite config can use `SUPABASE_URL` and `SUPABASE_ANON_KEY` from `backend/.env`. For a separate frontend environment, copy `frontend/.env.example` to `frontend/.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the Supabase project's API settings. In `backend/.env`, set `SUPABASE_AUTH_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`; the service-role key is secret and must never be added to frontend variables or committed. Set `SUPABASE_AUTH_REDIRECT_URL` to the frontend reset page. Configure Supabase Auth's allowed redirect URLs for `/auth/callback` and `/reset-password`, and configure SMTP for production email delivery.
+Locally, the Vite config can use `SUPABASE_URL` and `SUPABASE_ANON_KEY` from `backend/.env`. For a separate frontend environment, copy `frontend/.env.example` to `frontend/.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the Supabase project's API settings. In `backend/.env`, set `SUPABASE_AUTH_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`; the service-role key is secret and must never be added to frontend variables or committed. Set `SUPABASE_AUTH_REDIRECT_URL` to the frontend reset page. On Vercel, localhost redirect values are replaced with `https://taskflow-chi-sooty.vercel.app/reset-password` unless a non-local production URL is configured. Add the deployed `/auth/callback` and `/reset-password` URLs to Supabase Auth's allowed redirect URLs, and configure SMTP for production email delivery.
 
-Existing Django accounts are invited into Supabase Auth the first time they request a password reset. After accepting the email and setting a password, the verified Supabase identity is linked to their existing TaskFlow data. New sign-ups use Supabase Auth from the start.
+Existing Django accounts are invited into Supabase Auth the first time they request a password reset. After accepting the email and setting a password, the verified Supabase identity is linked to their existing TaskFlow data. New sign-ups use Supabase Auth from the start. The local user database enforces case-insensitive email uniqueness; resolve any pre-existing duplicate addresses before applying the migration.
 
 ## Admin dashboard
 
