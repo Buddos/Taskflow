@@ -67,7 +67,13 @@ WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
 database_url = os.environ.get("DATABASE_URL")
-use_sqlite = os.environ.get("DJANGO_USE_SQLITE", "false").lower() == "true"
+database_mode = os.environ.get("DJANGO_DATABASE", "auto").strip().lower()
+if database_mode not in {"auto", "sqlite", "supabase"}:
+    raise ImproperlyConfigured("DJANGO_DATABASE must be auto, sqlite, or supabase.")
+legacy_use_sqlite = os.environ.get("DJANGO_USE_SQLITE", "false").lower() == "true"
+use_sqlite = database_mode == "sqlite" or (database_mode == "auto" and legacy_use_sqlite)
+if database_mode == "supabase" and not database_url:
+    raise ImproperlyConfigured("DJANGO_DATABASE=supabase requires DATABASE_URL.")
 if use_sqlite and not DEBUG:
     raise ImproperlyConfigured("SQLite cannot be enabled when DEBUG is false.")
 if database_url and not use_sqlite:

@@ -111,6 +111,17 @@ function App() {
     }
   };
 
+  const clearCompletedItems = async (items) => {
+    if (!items.length || !window.confirm(`Permanently delete ${items.length} completed tasks?`)) return;
+    try {
+      await Promise.all(items.map((item) => todoService.remove(item.id)));
+      await refreshLists();
+      setNotice('Completed tasks cleared.');
+    } catch (error) {
+      setNotice(error.message);
+    }
+  };
+
   const createListFromName = async (name) => {
     const cleanName = name.trim();
     if (!cleanName) {
@@ -181,12 +192,15 @@ function App() {
 
   const addItemToList = async (event, listId) => {
     event.preventDefault();
-    const text = String(new FormData(event.currentTarget).get('task') || '').trim();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const text = String(data.get('task') || '').trim();
+    const dueDate = String(data.get('due_date') || '').trim();
     if (!text) return;
     try {
-      await todoService.create(listId, text);
+      await todoService.create(listId, text, dueDate || undefined);
       await refreshActiveList(listId);
-      event.currentTarget.reset();
+      form.reset();
     } catch (error) {
       setNotice(error.message);
     }
@@ -226,6 +240,7 @@ function App() {
     return (
       <Dashboard
         user={user}
+        currentPath={page}
         lists={lists}
         listDetails={listDetails}
         totals={totals}
@@ -244,6 +259,7 @@ function App() {
         addItemToList={addItemToList}
         updateItem={updateItem}
         deleteItem={deleteItem}
+        clearCompletedItems={clearCompletedItems}
       />
     );
   }
@@ -321,6 +337,7 @@ function AuthPage({ creating, busy, notice, navigate, authenticate }) {
 
 function Dashboard({
   user,
+  currentPath,
   lists,
   listDetails,
   totals,
@@ -338,6 +355,7 @@ function Dashboard({
   addItemToList,
   updateItem,
   deleteItem,
+  clearCompletedItems,
 }) {
   const displayName = user.display_name || user.username || user.email.split('@')[0];
   const [currentTime, setCurrentTime] = useState(() => new Date());
@@ -355,6 +373,64 @@ function Dashboard({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [readCounts, setReadCounts] = useState(null);
+  const [settings, setSettings] = useState({
+    notifications: true,
+    darkMode: false,
+    compactLists: false,
+    accessibility: false,
+  });
+  const routeSection = currentPath.replace(/^\/dashboard\/?/, '').split('/')[0] || 'my-lists';
+  const knownSections = ['my-lists', 'today', 'upcoming', 'completed', 'profile', 'settings'];
+  const activeSection = activeList
+    ? 'my-lists'
+    : knownSections.includes(routeSection) ? routeSection : 'my-lists';
+  const pageMeta = {
+    'my-lists': {
+      title: `${greeting}, ${displayName} 👋`,
+      sub: `You have ${totals.open} open tasks across ${lists.length} lists. Let's make progress.`,
+    },
+    today: { title: 'Today', sub: 'Your tasks for today, all in one place.' },
+    upcoming: { title: 'Upcoming', sub: 'Plan ahead with tasks scheduled for later.' },
+    completed: { title: 'Completed', sub: 'Everything you’ve ticked off — nice work!' },
+    profile: { title: 'Profile', sub: 'Your account details.' },
+    settings: { title: 'Settings', sub: 'Customise your TaskFlow experience.' },
+  };
+  const meta = pageMeta[activeSection] || pageMeta['my-lists'];
+  const todayDate = [
+    currentTime.getFullYear(),
+    String(currentTime.getMonth() + 1).padStart(2, '0'),
+    String(currentTime.getDate()).padStart(2, '0'),
+  ].join('-');
+  const allTasks = lists.flatMap((list) => (
+    (listDetails[list.id]?.items || []).map((item) => ({
+      ...item,
+      listId: list.id,
+      listName: list.name,
+    }))
+  ));
+  const todayTasks = allTasks.filter((item) => item.due_date === todayDate);
+  const dateAfter = (days) => {
+    const date = new Date(currentTime);
+    date.setDate(date.getDate() + days);
+    return [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, '0'),
+      String(date.getDate()).padStart(2, '0'),
+    ].join('-');
+  };
+  const tomorrowDate = dateAfter(1);
+  const weekEndDate = dateAfter(7);
+  const upcomingTasks = allTasks
+    .filter((item) => !item.is_completed && item.due_date && item.due_date > todayDate)
+    .sort((left, right) => left.due_date.localeCompare(right.due_date));
+  const tomorrowTasks = upcomingTasks.filter((item) => item.due_date === tomorrowDate);
+  const thisWeekTasks = upcomingTasks.filter((item) => item.due_date > tomorrowDate && item.due_date <= weekEndDate);
+  const laterTasks = upcomingTasks.filter((item) => item.due_date > weekEndDate);
+  const completedTasks = allTasks.filter((item) => item.is_completed);
+  const todayCompleted = todayTasks.filter((item) => item.is_completed).length;
+  const todayProgress = todayTasks.length
+    ? Math.round((todayCompleted / todayTasks.length) * 100)
+    : 0;
   const hasNotifications = totals.open > 0 || totals.done > 0;
   const hasUnreadNotifications = hasNotifications
     && (!readCounts || readCounts.open !== totals.open || readCounts.done !== totals.done);
@@ -385,15 +461,103 @@ function Dashboard({
   const visibleItems = detailItems.filter((item) => filter === 'All'
     || (filter === 'Open' && !item.is_completed)
     || (filter === 'Done' && item.is_completed));
+  const visibleTodayTasks = todayTasks.filter((item) => filter === 'All'
+    || (filter === 'Open' && !item.is_completed)
+    || (filter === 'Done' && item.is_completed));
+
+  const sectionPath = (section) => (
+    section === 'my-lists' ? '/dashboard' : `/dashboard/${section}`
+  );
+  const goToSection = (event, section) => {
+    event.preventDefault();
+    navigate(sectionPath(section));
+    setMobileNavOpen(false);
+    setNotificationsOpen(false);
+  };
+  const formatDueDate = (date) => {
+    if (!date) return '';
+    if (date === todayDate) return 'Today';
+    const [year, month, day] = date.split('-').map(Number);
+    return new Date(year, month - 1, day).toLocaleDateString(undefined, {
+      month: 'short',
+      day: 'numeric',
+    });
+  };
+  const renderTaskRow = (item) => (
+    <div className="flat-task task-row" key={`${item.listId}-${item.id}`}>
+      <button
+        type="button"
+        className={item.is_completed ? 'task-check done' : 'task-check'}
+        aria-label={item.is_completed ? 'Mark task open' : 'Mark task done'}
+        onClick={() => updateItem(item, { is_completed: !item.is_completed }, item.listId)}
+      >
+        {item.is_completed && <i className="fas fa-check" aria-hidden="true" />}
+      </button>
+      <span className={item.is_completed ? 'task-text done' : 'task-text'}>{item.text}</span>
+      <span className="task-meta">
+        {item.listName}{item.due_date && ` · ${formatDueDate(item.due_date)}`}
+      </span>
+      <div className="row-actions">
+        <button type="button" title="Edit task" onClick={() => editItem(item, item.listId)}>
+          <i className="fas fa-pen" aria-hidden="true" />
+        </button>
+        <button type="button" title="Delete task" onClick={() => deleteItem(item, item.listId)}>
+          <i className="fas fa-trash-can" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+  const renderFilterBar = () => (
+    <div className="filter-bar" role="group" aria-label="Filter tasks">
+      {['All', 'Open', 'Done'].map((value) => (
+        <button
+          type="button"
+          key={value}
+          className={filter === value ? 'filter-chip active' : 'filter-chip'}
+          aria-pressed={filter === value}
+          onClick={() => setFilter(value)}
+        >
+          {value}
+        </button>
+      ))}
+    </div>
+  );
+  const renderAddTaskForm = (listId, label) => (
+    <form className="add-task-row" onSubmit={(event) => addItemToList(event, listId)}>
+      <input name="task" placeholder="Add a task…" aria-label={label} maxLength={500} required />
+      <input name="due_date" type="date" aria-label="Optional due date" title="Optional due date" />
+      <button type="submit" aria-label="Add task" disabled={busy}>
+        <i className="fas fa-plus" aria-hidden="true" />
+      </button>
+    </form>
+  );
+  const workspaceLinks = [
+    { id: 'my-lists', label: 'My Lists', icon: 'fas fa-list-check', count: lists.length },
+    { id: 'today', label: 'Today', icon: 'fas fa-calendar-day', count: todayTasks.filter((item) => !item.is_completed).length },
+    { id: 'upcoming', label: 'Upcoming', icon: 'fas fa-clock', count: upcomingTasks.length },
+    { id: 'completed', label: 'Completed', icon: 'fas fa-check-circle' },
+  ];
+  const accountLinks = [
+    { id: 'profile', label: 'Profile', icon: 'fas fa-user' },
+    { id: 'settings', label: 'Settings', icon: 'fas fa-gear' },
+  ];
 
   return (
     <div className="dashboard-shell">
       <img className="bg-image" src={backgroundImage} alt="" aria-hidden="true" />
       <div className="app-layout">
+        {mobileNavOpen && (
+          <button
+            type="button"
+            className="sidebar-backdrop"
+            aria-label="Close navigation menu"
+            onClick={() => setMobileNavOpen(false)}
+          />
+        )}
         <aside className={mobileNavOpen ? 'sidebar mobile-open' : 'sidebar'}>
           <div className="sidebar-header">
             <a href="/dashboard" className="logo" onClick={(event) => { event.preventDefault(); navigate('/dashboard'); setMobileNavOpen(false); }}>
-              <i className="fas fa-check-double" /> <span>TaskFlow</span>
+              <i className="fas fa-check-double" aria-hidden="true" /> <span>TaskFlow</span>
             </a>
             <button
               type="button"
@@ -406,19 +570,56 @@ function Dashboard({
             </button>
           </div>
           <div className="nav-section-label">Workspace</div>
-          <a href="/dashboard" className="nav-item active" onClick={(event) => { event.preventDefault(); navigate('/dashboard'); setMobileNavOpen(false); }}>
-            <i className="fas fa-list-check" /> <span>My Lists</span>
-          </a>
-          <div className="nav-section-label">Account</div>
-          <button type="button" className="nav-item" onClick={signOut}><i className="fas fa-arrow-right-from-bracket" /> <span>Log out</span></button>
+          {workspaceLinks.map((link) => (
+            <a
+              href={sectionPath(link.id)}
+              className={`nav-item ${activeSection === link.id ? 'active' : ''}`.trim()}
+              data-page={link.id}
+              key={link.id}
+              onClick={(event) => goToSection(event, link.id)}
+            >
+              <i className={link.icon} aria-hidden="true" /> <span>{link.label}</span>
+              {link.count !== undefined && <span className="badge-count">{link.count}</span>}
+            </a>
+          ))}
+          <div className="sidebar-account">
+            <div className="nav-section-label">Account</div>
+            {accountLinks.map((link) => (
+              <a
+                href={sectionPath(link.id)}
+                className={`nav-item ${activeSection === link.id ? 'active' : ''}`.trim()}
+                data-page={link.id}
+                key={link.id}
+                onClick={(event) => goToSection(event, link.id)}
+              >
+                <i className={link.icon} aria-hidden="true" /> <span>{link.label}</span>
+              </a>
+            ))}
+            <button type="button" className="nav-item" onClick={signOut}>
+              <i className="fas fa-arrow-right-from-bracket" aria-hidden="true" /> <span>Log out</span>
+            </button>
+          </div>
           <div className="sidebar-footer">TaskFlow v1.0<br />Built for focus.</div>
         </aside>
 
         <main className="app-main">
           <div className="top-right-bar">
-            <time className="system-clock" dateTime={currentTime.toISOString()} aria-label="Your local time">
-              {currentTime.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
-            </time>
+            <button
+              type="button"
+              className="mobile-sidebar-toggle"
+              aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={mobileNavOpen}
+              onClick={() => setMobileNavOpen((open) => !open)}
+            >
+              <i className={mobileNavOpen ? 'fas fa-xmark' : 'fas fa-bars'} aria-hidden="true" />
+            </button>
+            <a
+              href="/dashboard"
+              className="topbar-brand"
+              onClick={(event) => { event.preventDefault(); navigate('/dashboard'); setMobileNavOpen(false); }}
+            >
+              <i className="fas fa-check-double" aria-hidden="true" /> <span>TaskFlow</span>
+            </a>
             <div className="notification-wrap">
               <button
                 type="button"
@@ -429,8 +630,8 @@ function Dashboard({
                 aria-controls="notification-panel"
                 onClick={toggleNotifications}
               >
-                <i className="fas fa-bell" />
-                {hasUnreadNotifications && <span className="notification-dot" />}
+                <i className="fas fa-bell" aria-hidden="true" />
+                {hasUnreadNotifications && <span className="notif-dot" />}
               </button>
               {notificationsOpen && (
                 <section className="notification-panel" id="notification-panel" aria-live="polite">
@@ -450,42 +651,73 @@ function Dashboard({
             <div className="user-chip"><div className="avatar">{displayName[0]?.toUpperCase()}</div><span className="username">{displayName}</span></div>
           </div>
           <header className="app-header">
-            <h1>{activeList ? activeList.name : `${greeting}, ${displayName}`}</h1>
-            <p>{activeList ? `${activeList.open_tasks} open · ${activeList.completed_tasks} completed` : `You have ${totals.open} open tasks across ${lists.length} lists. Let's make progress.`}</p>
+            <div className="greeting">
+              <h1 id="pageTitle">{activeList ? activeList.name : meta.title}</h1>
+              <p id="pageSub">{activeList
+                ? `${activeList.open_tasks} open · ${activeList.completed_tasks} completed`
+                : activeSection === 'today'
+                  ? `You have ${todayTasks.filter((item) => !item.is_completed).length} open tasks due today.`
+                  : activeSection === 'upcoming'
+                    ? `${upcomingTasks.length} open tasks scheduled for later.`
+                    : activeSection === 'completed'
+                      ? `${completedTasks.length} tasks completed across your lists.`
+                      : meta.sub}</p>
+            </div>
           </header>
           {notice && <p className="dashboard-notice" role="status">{notice}</p>}
 
-          {activeList ? (
-            <section className="page-panel">
-              <div className="section-head">
-                <button className="btn-icon" title="Back" aria-label="Back to dashboard" onClick={() => navigate('/dashboard')}><i className="fas fa-arrow-left" /></button>
-                <div className="list-card-head-actions">
-                  <button className="btn-icon" title="Rename" onClick={() => renameList(activeList)}><i className="fas fa-pen" /></button>
-                  <button className="btn-icon" title="Delete" onClick={() => deleteList(activeList)}><i className="fas fa-trash" /></button>
-                </div>
-              </div>
-              <div className="filter-bar" role="group" aria-label="Filter tasks">
-                {['All', 'Open', 'Done'].map((value) => <button key={value} className={filter === value ? 'filter-chip active' : 'filter-chip'} onClick={() => setFilter(value)}>{value}</button>)}
-              </div>
-              <form className="add-task-row" onSubmit={(event) => addItemToList(event, activeList.id)}><input name="task" placeholder="Add a task…" aria-label="New task" /><button aria-label="Add task" disabled={busy}><i className="fas fa-plus" /></button></form>
-              <div className="list-items detail-items">
-                {visibleItems.map((item) => (
-                  <div className="task-row" key={item.id}>
-                    <button className={item.is_completed ? 'task-check done' : 'task-check'} aria-label={item.is_completed ? 'Mark task open' : 'Mark task done'} onClick={() => updateItem(item, { is_completed: !item.is_completed }, activeList.id)}>{item.is_completed && <i className="fas fa-check" />}</button>
-                    <span className={item.is_completed ? 'task-text done' : 'task-text'}>{item.text}</span>
-                    <div className="row-actions"><button title="Edit" onClick={() => editItem(item, activeList.id)}><i className="fas fa-pen" /></button><button title="Delete" onClick={() => deleteItem(item, activeList.id)}><i className="fas fa-trash-can" /></button></div>
+          {activeSection === 'my-lists' && (
+            <section className="page active" id="page-my-lists">
+              {activeList ? (
+                <div className="page-panel">
+                  <div className="section-head">
+                    <button className="btn-icon" type="button" title="Back to lists" aria-label="Back to lists" onClick={() => navigate('/dashboard')}>
+                      <i className="fas fa-arrow-left" aria-hidden="true" />
+                    </button>
+                    <div className="list-card-head-actions">
+                      <button className="btn-icon" type="button" title="Rename list" onClick={() => renameList(activeList)}>
+                        <i className="fas fa-pen" aria-hidden="true" />
+                      </button>
+                      <button className="btn-icon" type="button" title="Delete list" onClick={() => deleteList(activeList)}>
+                        <i className="fas fa-trash" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
-                ))}
-                {!visibleItems.length && <p className="empty-detail">No matching tasks.</p>}
-              </div>
-            </section>
-          ) : (
-            <>
+                  {renderFilterBar()}
+                  {renderAddTaskForm(activeList.id, 'New task')}
+                  <div className="list-items detail-items">
+                    {visibleItems.map((item) => (
+                      <div className="flat-task task-row" key={item.id}>
+                        <button
+                          type="button"
+                          className={item.is_completed ? 'task-check done' : 'task-check'}
+                          aria-label={item.is_completed ? 'Mark task open' : 'Mark task done'}
+                          onClick={() => updateItem(item, { is_completed: !item.is_completed }, activeList.id)}
+                        >
+                          {item.is_completed && <i className="fas fa-check" aria-hidden="true" />}
+                        </button>
+                        <span className={item.is_completed ? 'task-text done' : 'task-text'}>{item.text}</span>
+                        {item.due_date && <span className="task-meta">{formatDueDate(item.due_date)}</span>}
+                        <div className="row-actions">
+                          <button type="button" title="Edit task" onClick={() => editItem(item, activeList.id)}>
+                            <i className="fas fa-pen" aria-hidden="true" />
+                          </button>
+                          <button type="button" title="Delete task" onClick={() => deleteItem(item, activeList.id)}>
+                            <i className="fas fa-trash-can" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    {!visibleItems.length && <p className="empty-state">No matching tasks.</p>}
+                  </div>
+                </div>
+              ) : (
+                <>
               <section className="stats-row">
                 <div className="stat-card"><div className="stat-icon"><i className="fas fa-list-check" /></div><div className="stat-info"><div className="num">{lists.length}</div><div className="label">Active lists</div></div></div>
                 <div className="stat-card"><div className="stat-icon amber"><i className="fas fa-circle-dot" /></div><div className="stat-info"><div className="num">{totals.open}</div><div className="label">Open tasks</div></div></div>
                 <div className="stat-card"><div className="stat-icon green"><i className="fas fa-circle-check" /></div><div className="stat-info"><div className="num">{totals.done}</div><div className="label">Completed</div></div></div>
-                <div className="stat-card"><div className="stat-icon rose"><i className="fas fa-chart-simple" /></div><div className="stat-info"><div className="num">{totals.tasks ? Math.round((totals.done / totals.tasks) * 100) : 0}%</div><div className="label">Overall progress</div></div></div>
+                <div className="stat-card"><div className="stat-icon rose"><i className="fas fa-fire" /></div><div className="stat-info"><div className="num">{todayProgress}%</div><div className="label">Today's progress</div></div></div>
               </section>
               <div className="section-head"><h2>My Lists</h2><button className="btn-icon" title="New list" onClick={openCreateDialog} disabled={busy}><i className="fas fa-plus" /></button></div>
               <div className="lists-grid">
@@ -506,17 +738,130 @@ function Dashboard({
                           <div className="task-row" key={item.id}>
                             <button className={item.is_completed ? 'task-check done' : 'task-check'} onClick={() => updateItem(item, { is_completed: !item.is_completed }, list.id)}>{item.is_completed && <i className="fas fa-check" />}</button>
                             <span className={item.is_completed ? 'task-text done' : 'task-text'}>{item.text}</span>
+                            {item.due_date && <span className="task-meta">{formatDueDate(item.due_date)}</span>}
                             <div className="row-actions"><button title="Edit" onClick={() => editItem(item, list.id)}><i className="fas fa-pen" /></button><button title="Delete" onClick={() => deleteItem(item, list.id)}><i className="fas fa-trash-can" /></button></div>
                           </div>
                         ))}
                       </div>
-                      <form className="add-task-row" onSubmit={(event) => addItemToList(event, list.id)}><input name="task" placeholder="Add a task…" aria-label={`Add task to ${list.name}`} /><button aria-label="Add task"><i className="fas fa-plus" /></button></form>
+                      {renderAddTaskForm(list.id, `Add task to ${list.name}`)}
                     </article>
                   );
                 })}
                 <button className="list-card new-list-card" onClick={openCreateDialog} disabled={busy}><i className="fas fa-plus" /><span>Create a new list</span></button>
               </div>
-            </>
+                </>
+              )}
+            </section>
+          )}
+
+          {activeSection === 'today' && (
+            <section className="page active" id="page-today">
+              {renderFilterBar()}
+              <div className="page-panel">
+                <h3><i className="fas fa-calendar-day" aria-hidden="true" /> Today · {todayTasks.filter((item) => !item.is_completed).length} open tasks</h3>
+                {visibleTodayTasks.map(renderTaskRow)}
+                {!visibleTodayTasks.length && <p className="empty-state">No tasks due today. Add a task with today’s date to see it here.</p>}
+              </div>
+            </section>
+          )}
+
+          {activeSection === 'upcoming' && (
+            <section className="page active" id="page-upcoming">
+              {tomorrowTasks.length > 0 && (
+                <div className="page-panel">
+                  <h3><i className="fas fa-clock" aria-hidden="true" /> Tomorrow</h3>
+                  {tomorrowTasks.map(renderTaskRow)}
+                </div>
+              )}
+              {thisWeekTasks.length > 0 && (
+                <div className="page-panel">
+                  <h3><i className="fas fa-clock" aria-hidden="true" /> This week</h3>
+                  {thisWeekTasks.map(renderTaskRow)}
+                </div>
+              )}
+              {laterTasks.length > 0 && (
+                <div className="page-panel">
+                  <h3><i className="fas fa-clock" aria-hidden="true" /> Later</h3>
+                  {laterTasks.map(renderTaskRow)}
+                </div>
+              )}
+              {!upcomingTasks.length && (
+                <div className="page-panel">
+                  <h3><i className="fas fa-clock" aria-hidden="true" /> Upcoming</h3>
+                  <p className="empty-state">No upcoming tasks. Add a due date to a task to plan ahead.</p>
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeSection === 'completed' && (
+            <section className="page active" id="page-completed">
+              <div className="filter-bar">
+                {['All', 'Open', 'Done'].map((value) => (
+                  <button
+                    type="button"
+                    key={value}
+                    className={filter === value ? 'filter-chip active' : 'filter-chip'}
+                    aria-pressed={filter === value}
+                    onClick={() => setFilter(value)}
+                  >
+                    {value}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="filter-chip clear-completed"
+                  onClick={() => clearCompletedItems(completedTasks)}
+                  disabled={!completedTasks.length}
+                >
+                  <i className="fas fa-broom" aria-hidden="true" /> Clear completed
+                </button>
+              </div>
+              <div className="page-panel">
+                <h3><i className="fas fa-check-circle" aria-hidden="true" /> Completed · {completedTasks.length} tasks</h3>
+                {completedTasks.map(renderTaskRow)}
+                {!completedTasks.length && <p className="empty-state">Completed tasks will appear here.</p>}
+              </div>
+            </section>
+          )}
+
+          {activeSection === 'profile' && (
+            <section className="page active" id="page-profile">
+              <div className="page-panel">
+                <h3><i className="fas fa-user" aria-hidden="true" /> Profile</h3>
+                <div className="profile-field"><span className="k">Full name</span><span className="v">{user.display_name || user.username}</span></div>
+                <div className="profile-field"><span className="k">Email</span><span className="v">{user.email}</span></div>
+                <div className="profile-field"><span className="k">Member since</span><span className="v">{user.date_joined ? new Date(user.date_joined).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : '—'}</span></div>
+                <div className="profile-field"><span className="k">Lists</span><span className="v">{lists.length} active</span></div>
+                <div className="profile-field"><span className="k">Tasks completed</span><span className="v">{totals.done} total</span></div>
+              </div>
+            </section>
+          )}
+
+          {activeSection === 'settings' && (
+            <section className="page active" id="page-settings">
+              <div className="page-panel">
+                <h3><i className="fas fa-gear" aria-hidden="true" /> Settings</h3>
+                {[
+                  ['notifications', 'Email notifications', 'Get a daily summary of your tasks'],
+                  ['darkMode', 'Dark mode', 'Use a darker theme for the app'],
+                  ['compactLists', 'Compact lists', 'Show more tasks per screen'],
+                  ['accessibility', 'Accessibility mode', 'Increase contrast and focus outlines'],
+                ].map(([key, label, description]) => (
+                  <div className="setting-row" key={key}>
+                    <div>{label}<span className="desc">{description}</span></div>
+                    <button
+                      type="button"
+                      className={`toggle ${settings[key] ? 'on' : ''}`.trim()}
+                      role="switch"
+                      aria-checked={settings[key]}
+                      aria-label={label}
+                      onClick={() => setSettings((current) => ({ ...current, [key]: !current[key] }))}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
         </main>
       </div>

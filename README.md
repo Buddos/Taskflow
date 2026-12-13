@@ -15,8 +15,7 @@ Taskflow is a responsive to-do list web app. Its React/Vite frontend uses a Djan
 
 - Frontend: React, Vite, JavaScript, and Font Awesome icons.
 - Backend: Python, Django, Django REST Framework.
-- Local database: SQLite.
-- Optional production database: PostgreSQL via `DATABASE_URL`.
+- Databases: local SQLite or PostgreSQL/Supabase via `DATABASE_URL`.
 
 When `DATABASE_URL` is configured for Supabase, Django stores registered user
 records in that PostgreSQL database. Passwords are stored as Django password
@@ -74,11 +73,26 @@ This repository includes background tasks for both servers. In VS Code, use **Te
 
 ## Sign in and try the app
 
-On the landing page choose **Create account**, submit your name, email, and password, and the app will sign you in and open your dashboard. Or choose **Sign in** if you already registered. From the dashboard, create a list, open it, then add and complete tasks. Django stores the account and app data in `backend/db.sqlite3` for local development.
+On the landing page choose **Create account**, submit your name, email, and password, and the app will sign you in and open your dashboard. Or choose **Sign in** if you already registered. From the dashboard, create a list, open it, then add and complete tasks. The selected Django database stores the account and app data: SQLite at `backend/db.sqlite3` or the configured Supabase project.
 
 ## Environment configuration
 
-Local defaults work without an environment file. To override them, copy `backend/.env.example` to `backend/.env` and set the variables for your environment. Do not commit `.env` files or real secrets.
+Copy `backend/.env.example` to `backend/.env` for local configuration. The
+backend chooses a database with `DJANGO_DATABASE`. Select one of these values
+in `backend/.env`:
+
+- `DJANGO_DATABASE=supabase`: require `DATABASE_URL` and connect Django to
+  Supabase. Use this mode to sign in locally with accounts already saved there.
+- `DJANGO_DATABASE=sqlite`: force local SQLite, even if a Supabase URL is set.
+- `DJANGO_DATABASE=auto` (default): use Supabase when `DATABASE_URL` is set;
+  otherwise use `backend/db.sqlite3`.
+
+Set `DJANGO_DATABASE` in the ignored `backend/.env` file and restart Django
+after switching. `frontend/.env` is not needed: the frontend continues to call
+the local Django API through `/api`, and Django selects the database. SQLite
+and Supabase are alternative database targets for a backend run; SQLite does
+not automatically copy or synchronize Supabase accounts. Never commit `.env`
+files or database credentials.
 
 ## API routes
 
