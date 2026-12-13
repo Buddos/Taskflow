@@ -11,6 +11,9 @@ export default defineConfig(({ mode }) => {
   const backendUrl = loadEnv(mode, backendRoot, 'SUPABASE_URL');
   const backendAuthUrl = loadEnv(mode, backendRoot, 'SUPABASE_AUTH_URL');
   const backendAnonKey = loadEnv(mode, backendRoot, 'SUPABASE_ANON_KEY');
+  const anonKey = (
+    frontendEnv.VITE_SUPABASE_ANON_KEY || backendAnonKey.SUPABASE_ANON_KEY || ''
+  ).replace(/\s/g, '');
 
   return {
     plugins: [react()],
@@ -21,9 +24,7 @@ export default defineConfig(({ mode }) => {
           || backendUrl.SUPABASE_URL
           || '',
       ),
-      'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(
-        frontendEnv.VITE_SUPABASE_ANON_KEY || backendAnonKey.SUPABASE_ANON_KEY || '',
-      ),
+      'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(anonKey),
     },
     server: {
       proxy: {

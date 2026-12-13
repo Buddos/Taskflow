@@ -23,6 +23,7 @@ def _request(method, endpoint, api_key, payload=None, access_token=None, query=N
     if not auth_url or not api_key:
         raise SupabaseAuthError("Supabase Auth configuration is incomplete.")
 
+    api_key = "".join(api_key.split())
     url = f"{auth_url}/auth/v1/{endpoint}"
     if query:
         url = f"{url}?{urlencode(query)}"

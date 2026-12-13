@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
@@ -10,6 +10,7 @@ from .models import SupabaseIdentity, SupabasePendingIdentity
 from .supabase_auth import (
     SupabaseAuthError,
     SupabaseInvalidToken,
+    _request,
     send_supabase_password_reset,
 )
 
@@ -302,6 +303,20 @@ class SupabaseAuthenticationTests(APITestCase):
 
 
 class SupabaseProviderTests(APITestCase):
+    @patch("accounts.supabase_auth.urlopen")
+    def test_request_removes_whitespace_from_api_key_headers(self, urlopen):
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = b"{}"
+        response.status = 200
+        urlopen.return_value = response
+
+        _request("GET", "user", "anon-\nkey")
+
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_header("Apikey"), "anon-key")
+        self.assertEqual(request.get_header("Authorization"), "Bearer anon-key")
+
     @override_settings(
         SUPABASE_AUTH_URL="https://project.supabase.co",
         SUPABASE_ANON_KEY="anon-key",
